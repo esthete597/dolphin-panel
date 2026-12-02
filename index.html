@@ -59,6 +59,9 @@ input[type=range]{width:100%;accent-color:var(--green);margin:12px 0 2px}
 .clim>*:not(.fill){position:relative}
 .sw{width:56px;height:56px;border-radius:18px;background:var(--tile);color:var(--mut);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;flex:none}
 .sw.on{background:var(--green);color:var(--on)}
+.flow{margin-left:auto;flex:none;width:46px;height:38px}
+.flow path{fill:none;stroke:var(--mut);opacity:.45;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.flow path.on{stroke:var(--green);opacity:1}
 .clim b{display:block;font-size:18px}.clim small{color:var(--mut);font-size:13px}
 small{font-size:12px;color:var(--mut)}
 .tabs{position:fixed;left:0;right:0;bottom:0;background:var(--nav);border-top:1px solid var(--line);display:flex;padding:8px 4px calc(10px + env(safe-area-inset-bottom));z-index:5}
@@ -143,7 +146,13 @@ const LINE = {
   winup: GLASS + '<path d="M14.500 15.500v-6M11.800 12l2.700-2.800 2.700 2.800"/>',
   windown: GLASS + '<path d="M14.500 9v6M11.800 12.600l2.700 2.800 2.700-2.800"/>',
   fold: MIRROR + '<path d="M13 10H8M10 8l-2 2 2 2"/>',
-  mirrorheat: MIRROR + '<path d="M8.500 7.500c-1 1.200 1 2.300 0 3.700s0 2 0 2M12 7.500c-1 1.200 1 2.300 0 3.700s0 2 0 2M15.500 7.500c-1 1.200 1 2.300 0 3.700s0 2 0 2"/>'
+  mirrorheat: MIRROR + '<path d="M8.500 7.500c-1 1.200 1 2.300 0 3.700s0 2 0 2M12 7.500c-1 1.200 1 2.300 0 3.700s0 2 0 2M15.500 7.500c-1 1.200 1 2.300 0 3.700s0 2 0 2"/>',
+  wiper: '<path d="M3 19c4-9 14-9 18 0M12 19L7.500 8.500"/>',
+  bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900c.700.600 1 1.300 1 2.100h5c0-.800.300-1.500 1-2.100A6 6 0 0 0 12 3z"/>',
+  screen: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 21h6M12 17v4"/>',
+  charger: '<path d="M13 2L5 13h6l-1 9 8-11h-6z"/>',
+  leaf: '<path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15M5 19c3-5 6-8 10-10"/>',
+  smile: '<circle cx="12" cy="12" r="9"/><path d="M8 14c1.500 2 6.500 2 8 0M9 9.500h.01M15 9.500h.01"/>'
 };
 const ic = (n, s = 24) => LINE[n]
   ? `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${LINE[n]}</svg>`
@@ -167,7 +176,9 @@ const LABELS = {
   ac_comp_on:'AC включить', ac_comp_off:'AC выключить',
   wind_1:'Дует в лицо', wind_2:'Дует в лицо и ноги', wind_3:'Дует в ноги', wind_4:'Дует в ноги и на стекло',
   wind_5:'Дует на стекло', wind_6:'Дует везде', wind_7:'Дует в лицо и на стекло',
-  photo_front:'Камера спереди', photo_rear:'Камера сзади', photo_left:'Камера слева', photo_right:'Камера справа'
+  photo_front:'Камера спереди', photo_rear:'Камера сзади', photo_left:'Камера слева', photo_right:'Камера справа',
+  ac_eco:'Климат: эконом', ac_comfort:'Климат: комфорт', wipers_up:'Поднять дворники', wipers_down:'Опустить дворники',
+  cabin_on:'Свет в салоне вкл', cabin_off:'Свет в салоне выкл', screen_off:'Экран выкл'
 };
 temps.forEach(t => LABELS['temp_' + t] = `Температура ${degrees(t)}`);
 for (let p = 0; p <= 100; p += 10) LABELS['shade_' + p] = `Шторка на ${p} %`;
@@ -192,7 +203,18 @@ const ITEMS = [
   { id:'pf', name:'Камера спереди', icon:'camfront', cmds:['photo_front'], photo:true },
   { id:'pb', name:'Камера сзади', icon:'camrear', cmds:['photo_rear'], photo:true },
   { id:'pl', name:'Камера слева', icon:'camleft', cmds:['photo_left'], photo:true },
-  { id:'pr', name:'Камера справа', icon:'camright', cmds:['photo_right'], photo:true }
+  { id:'pr', name:'Камера справа', icon:'camright', cmds:['photo_right'], photo:true },
+  { id:'acme', name:'Климат: эконом', icon:'leaf', cmds:['ac_eco'] },
+  { id:'acmc', name:'Климат: комфорт', icon:'smile', cmds:['ac_comfort'] },
+  { id:'wpu', name:'Поднять дворники', icon:'wiper', cmds:['wipers_up'] },
+  { id:'wpd', name:'Опустить дворники', icon:'wiper', cmds:['wipers_down'] },
+  { id:'cbn', name:'Свет в салоне вкл', icon:'bulb', cmds:['cabin_on'] },
+  { id:'cbf', name:'Свет в салоне выкл', icon:'bulb', cmds:['cabin_off'] },
+  { id:'scr', name:'Экран выкл', icon:'screen', cmds:['screen_off'] },
+  { id:'chn', name:'Беспроводная зарядка вкл', icon:'charger', cmds:['charger_on'] },
+  { id:'chf', name:'Беспроводная зарядка выкл', icon:'charger', cmds:['charger_off'] },
+  { id:'rin', name:'Воздух внутри', icon:'recirc', cmds:['air_in'] },
+  { id:'rout', name:'Воздух снаружи', icon:'fresh', cmds:['air_out'] }
 ];
 /** What a card shows and does now: a two-way command offers the opposite of what the car reports. */
 function face(it) {
@@ -324,7 +346,7 @@ async function ping(force) {
   render();
 }
 function demo(cmds) {
-  car = Object.assign({ soc:80, range:290, odo:66599, in:25, ac:0, temp:22, fan:2, circ:1, auto:0, defrost:0, seatD:0, seatP:0, win:[0,0,0,0], tire:[232,236,236,242], sleep:0, comp:0, wind:1, mirrorHeat:0, sentry:0, lat:41.311, lon:69.279 }, car || {}, { ts: Date.now() });
+  car = Object.assign({ soc:80, range:290, odo:66599, in:25, ac:0, temp:22, fan:2, circ:1, auto:0, defrost:0, seatD:0, seatP:0, win:[0,0,0,0], tire:[232,236,236,242], sleep:0, comp:0, wind:1, mirrorHeat:0, sentry:0, rules:[{i:1,n:'Прогрев по расписанию',e:1},{i:2,n:'Окна закрыть при дожде',e:0},{i:3,n:'Охрана при выходе',e:1}], lat:41.311, lon:69.279 }, car || {}, { ts: Date.now() });
   cmds.forEach(c => {
     if (c === 'ac_on') car.ac = 1; if (c === 'ac_off') car.ac = 0;
     if (c === 'mirror_heat_on') car.mirrorHeat = 1; if (c === 'mirror_heat_off') car.mirrorHeat = 0;
@@ -341,6 +363,7 @@ function demo(cmds) {
     if (c === 'defrost_on') car.defrost = 1; if (c === 'defrost_off') car.defrost = 0;
     if (c.startsWith('temp_')) car.temp = +c.slice(5); if (c.startsWith('fan_')) car.fan = +c.slice(4);
     if (c === 'win_open') car.win = [100,100,100,100]; if (c === 'win_close') car.win = [0,0,0,0]; if (c === 'win_vent') car.win = [10,10,10,10];
+    const m = /^rule_(\d+)_([01])$/.exec(c); if (m) car.rules.forEach(r => { if (String(r.i) === m[1]) r.e = +m[2]; });
     if (c.startsWith('seat_d')) car.seatD = +c.slice(6); if (c.startsWith('seat_p')) car.seatP = +c.slice(6);
   });
   remember(car); online = true;
@@ -358,6 +381,7 @@ async function run(name, cmds, tag) {
   if (car && car.sentry === undefined) {
     cmds = cmds.filter(c => !/^(shade_|sentry_|sleep$|temp_33$)/.test(c));
   }
+  if (car && car.rules === undefined) cmds = cmds.filter(c => !/^(ac_eco$|ac_comfort$|wipers_|cabin_|screen_off$|rule_)/.test(c));
   if (car && car.sleep === undefined) cmds = cmds.filter(c => !/^(wake$|ac_comp_|wind_|photo_)/.test(c));
   if (!cmds.length) { if (tag) { busy.delete(tag); render(); } return toast('Заработает после обновления программы в машине'); }
   const a = await request(cmds);
@@ -514,6 +538,15 @@ function toggleWind(part) {
   if (mode < 1) return toast('Нужен хотя бы один поток');
   run(LABELS['wind_' + mode], ['wind_' + mode], 'wind');
 }
+// three streams of air, top to bottom as on the tablet: glass, face, feet; green where the car blows, grey otherwise
+function airFlow() {
+  const parts = (car && car.ac === 1 && WIND[car.wind || 0]) || '';
+  const one = (p, d) => `<path class="${parts.includes(p) ? 'on' : ''}" d="${d}"/>`;
+  return `<svg class="flow" viewBox="0 0 46 38" aria-hidden="true">
+    ${one('G', 'M3 8 C14 8 22 4 36 9 M31 4.500 L37 9 L31 13')}
+    ${one('F', 'M3 19 H38 M32 14 L38 19 L32 24')}
+    ${one('L', 'M3 30 C14 30 22 34 36 29 M31 25 L37 29 L31 33')}</svg>`;
+}
 function viewMain() {
   const w = windowsText();
   const on = car && car.ac === 1;
@@ -529,7 +562,7 @@ function viewMain() {
     <div class="grid">${mainIds.map(id => tile(item(id))).join('')}</div></div>
   <button class="card clim" id="clim"><span class="fill"></span>
     <span class="sw${on ? ' on' : ''}">${on ? 'ON' : 'OFF'}</span>
-    <span><b>Климат${climate.temp ? ` · ${degrees(climate.temp)}` : ''}</b><small>${last}</small></span></button>`;
+    <span><b>Климат${climate.temp ? ` · ${degrees(climate.temp)}` : ''}</b><small>${last}</small></span>${airFlow()}</button>`;
 }
 // «order» moves the tiles of this tab; «main» chooses what the main screen shows, and in which order
 function viewCommands() {
@@ -591,6 +624,13 @@ function viewScenario() {
 // the journal stands folded: the last few lines, the rest under a button
 const JOURNAL_SHORT = 3;
 let journalOpen = false;
+// the car's automations: the name and the switch, nothing else
+function rulesCard() {
+  const rules = car && car.rules;
+  if (!rules) return '<div class="card"><div class="row"><span>Автоматизации</span></div><small>Появятся после обновления программы в машине</small></div>';
+  return `<div class="card"><div class="row"><span>Автоматизации</span></div>${rules.length ? rules.map(r => `<div class="line"><span>${esc(r.n)}</span>
+    <button class="pill${r.e ? ' on' : ''}${busy.has('rule' + r.i) ? ' busy' : ''}" data-rule="${r.i}" data-want="${r.e ? 0 : 1}" style="min-width:78px">${r.e ? 'Вкл' : 'Выкл'}</button></div>`).join('') : '<small>Пока нет автоматизаций</small>'}</div>`;
+}
 function viewSettings() {
   const level = key => [1, 2].map(n => `<button class="${+settings[key] === n ? 'on' : ''}" data-level="${key}" data-value="${n}">Уровень ${n}</button>`).join('');
   const row = id => { const c = scenarios[id]; return `<button class="card clim" data-scenario="${id}"><span class="sw">${ic(item(id).icon, 30)}</span>
@@ -600,6 +640,7 @@ function viewSettings() {
   <div class="card"><div class="row"><span>${ic('seatheat', 20)} Подогрев по умолчанию: водитель</span></div>
     <div class="steps">${level('seatD')}</div>
     <div class="row" style="margin-top:12px"><span>${ic('seatheat', 20)} Пассажир</span></div><div class="steps">${level('seatP')}</div></div>
+  ${rulesCard()}
   <div class="card"><div class="row"><span>${ic('pin', 20)} Открывать место в</span></div>
     <div class="steps">${[['yandex','Яндекс Картах'],['google','Google Картах']].map(([v, label]) => `<button class="${settings.maps === v ? 'on' : ''}" data-maps="${v}">${label}</button>`).join('')}</div></div>
   <div class="card"><label class="line">Тема<select data-set="theme">${options([['auto','как в Telegram'],['light','светлая'],['dark','тёмная']], settings.theme)}</select></label>
@@ -701,7 +742,7 @@ function setScenario(key, value) {
   store.set('scenarios', scenarios); render();
 }
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-act],[data-mark],[data-item],[data-run],[data-wind],[data-part],[data-key],[data-scenario],[data-level],[data-maps]');
+  const t = e.target.closest('[data-tab],[data-act],[data-mark],[data-item],[data-run],[data-rule],[data-wind],[data-part],[data-key],[data-scenario],[data-level],[data-maps]');
   if (!t) return;
   if (t.dataset.tab) return go(t.dataset.tab);
   if (t.dataset.maps) { settings.maps = t.dataset.maps; store.set('settings', settings); return render(); }
@@ -721,6 +762,8 @@ document.addEventListener('click', e => {
   }
   if (t.dataset.key) return setScenario(t.dataset.key, +t.dataset.value);
   if (t.dataset.wind) return toggleWind(t.dataset.wind);
+  if (t.dataset.rule) { const id = t.dataset.rule, want = t.dataset.want, r = (car.rules || []).find(x => String(x.i) === id);
+    return run(`${r ? r.n : 'Автоматизация'}: ${want === '1' ? 'включить' : 'выключить'}`, [`rule_${id}_${want}`], 'rule' + id); }
   if (t.dataset.run) return run(LABELS[t.dataset.run], [t.dataset.run], t.dataset.run);
   if (t.dataset.item) { if (!editing) press(item(t.dataset.item)); return; }
   const act = t.dataset.act;

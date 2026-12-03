@@ -533,7 +533,8 @@ function carWithTyres() {
   if (!t) return img;
   const bad = kpa => Math.round(kpa / 10) <= 20 || Math.round(kpa / 10) > 27;
   const chip = (i, name) => `<span class="tyre${bad(t[i]) ? ' bad' : ''}"><b>${(t[i] / 100).toFixed(1).replace('.', ',')}</b><small>${name}</small></span>`;
-  return `<div class="around"><div>${chip(0, 'пер. л')}${chip(2, 'зад. л')}</div>${img}<div>${chip(1, 'пер. п')}${chip(3, 'зад. п')}</div></div>`;
+  // the picture shows the car's nose on the left: the front wheels by it, the rear ones on the right (owner, 2026-12-03)
+  return `<div class="around"><div>${chip(0, 'пер. л')}${chip(1, 'пер. п')}</div>${img}<div>${chip(2, 'зад. л')}${chip(3, 'зад. п')}</div></div>`;
 }
 // the car's seven air modes as the tablet's three keys: F face, L legs, G glass
 const WIND = ['', 'F', 'FL', 'L', 'LG', 'G', 'FLG', 'FG'];

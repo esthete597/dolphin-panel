@@ -210,18 +210,21 @@ const ITEMS = [
   { id:'pb', name:'Камера сзади', icon:'camrear', cmds:['photo_rear'], photo:true },
   { id:'pl', name:'Камера слева', icon:'camleft', cmds:['photo_left'], photo:true },
   { id:'pr', name:'Камера справа', icon:'camright', cmds:['photo_right'], photo:true },
-  { id:'acme', name:'Климат: эконом', icon:'leaf', cmds:['ac_eco'] },
-  { id:'acmc', name:'Климат: комфорт', icon:'smile', cmds:['ac_comfort'] },
-  { id:'wpu', name:'Поднять дворники', icon:'wiper', cmds:['wipers_up'] },
-  { id:'wpd', name:'Опустить дворники', icon:'wiper', cmds:['wipers_down'] },
-  { id:'cbn', name:'Свет в салоне вкл', icon:'bulb', cmds:['cabin_on'] },
-  { id:'cbf', name:'Свет в салоне выкл', icon:'bulb', cmds:['cabin_off'] },
+  { id:'acm', toggle:true },
+  { id:'wp', toggle:true },
+  { id:'cb', toggle:true },
   { id:'scr', name:'Экран выкл', icon:'screen', cmds:['screen_off'] },
-  { id:'chn', name:'Беспроводная зарядка вкл', icon:'charger', cmds:['charger_on'] },
-  { id:'chf', name:'Беспроводная зарядка выкл', icon:'charger', cmds:['charger_off'] },
-  { id:'rin', name:'Воздух внутри', icon:'recirc', cmds:['air_in'] },
-  { id:'rout', name:'Воздух снаружи', icon:'fresh', cmds:['air_out'] }
+  { id:'ch', toggle:true },
+  { id:'air', toggle:true }
 ];
+// before 1.6.5 each of these was two buttons: a saved screen keeps the merged one in the first one's place
+const MERGED = { acme:'acm', acmc:'acm', wpu:'wp', wpd:'wp', cbn:'cb', cbf:'cb', chn:'ch', chf:'ch', rin:'air', rout:'air' };
+const merged = ids => ids.map(id => MERGED[id] || id).filter((id, i, a) => a.indexOf(id) === i);
+// states the car sends from 1.6.5; an older program does not, so the last command pressed here stands in
+const STATES = { ac_comfort:['acComfort',1], ac_eco:['acComfort',0], wipers_up:['wipers',1], wipers_down:['wipers',0],
+  cabin_on:['cabin',1], cabin_off:['cabin',0], charger_on:['wcharge',1], charger_off:['wcharge',0] };
+let pressed = store.get('pressed', {});
+const state = k => car && car[k] !== undefined && car[k] !== null ? car[k] : pressed[k];
 /** What a card shows and does now: a two-way command offers the opposite of what the car reports. */
 function face(it) {
   if (!it.toggle) return it;
@@ -239,6 +242,14 @@ function face(it) {
     case 'sleep': return two(c.sleep === 1, 'Спящий режим', 'Выключить спящий режим', 'sleep', 'sleep', 'wake');
     case 'sentry': return two(c.sentry === 1, 'Включить охрану', 'Выключить охрану', 'sentry', 'sentry_on', 'sentry_off');
     case 'drl': return two(c.drl === 1, 'Включить ходовые огни', 'Выключить ходовые огни', 'drl', 'drl_on', 'drl_off');
+    // these show the state itself (owner, 2026-12-03): green is on, a tap switches to the other one
+    case 'acm': return state('acComfort') === 1 ? { name:'Климат: комфорт', icon:'smile', cmds:['ac_eco'], on:true }
+      : { name:'Климат: эконом', icon:'leaf', cmds:['ac_comfort'], on:false };
+    case 'wp': return two(state('wipers') === 1, 'Дворники опущены', 'Дворники подняты', 'wiper', 'wipers_up', 'wipers_down');
+    case 'cb': return two(state('cabin') === 1, 'Свет в салоне выкл', 'Свет в салоне вкл', 'bulb', 'cabin_on', 'cabin_off');
+    case 'ch': return two(state('wcharge') === 1, 'Беспроводная зарядка выкл', 'Беспроводная зарядка вкл', 'charger', 'charger_on', 'charger_off');
+    case 'air': return c.circ === 1 ? { name:'Воздух внутри', icon:'recirc', cmds:['air_out'], on:false }
+      : { name:'Воздух снаружи', icon:'fresh', cmds:['air_in'], on:true };
   }
   const driver = it.id === 'sd', on = (driver ? c.seatD : c.seatP) > 0;
   const level = on ? 0 : (driver ? settings.seatD : settings.seatP);
@@ -252,8 +263,8 @@ const item = id => ITEMS.find(i => i.id === id);
 const MAIN_MAX = 9;
 // a saved order keeps only commands that still exist and takes the new ones at the end
 const ordered = saved => saved.filter(id => IDS.includes(id)).concat(IDS.filter(id => !saved.includes(id)));
-let order = ordered(store.get('order', IDS));
-let mainIds = store.get('main', IDS.slice(0, MAIN_MAX)).filter(id => IDS.includes(id));
+let order = ordered(merged(store.get('order', IDS)));
+let mainIds = merged(store.get('main', IDS.slice(0, MAIN_MAX))).filter(id => IDS.includes(id));
 const SCENARIO_DEFAULTS = {
   winter: { temp:26, fan:3, wind:'L', seatD:2, seatP:0, mirror:1, shade:-1 },
   summer: { temp:18, fan:4, wind:'F', seatD:0, seatP:0, mirror:0, shade:-1 }
@@ -362,6 +373,7 @@ function demo(cmds) {
     if (c === 'ac_comp_on') car.comp = 1; if (c === 'ac_comp_off') car.comp = 0;
     if (c.startsWith('wind_')) car.wind = +c.slice(5);
     if (c === 'air_in') car.circ = 1; if (c === 'air_out') car.circ = 0;
+    if (STATES[c]) car[STATES[c][0]] = STATES[c][1];
     if (c === 'sentry_on') car.sentry = 1; if (c === 'sentry_off') car.sentry = 0;
     if (c === 'shade_open') car.shade = 100; if (c === 'shade_close') car.shade = 0;
     if (/^shade_\d/.test(c)) car.shade = +c.slice(6);
@@ -399,6 +411,8 @@ async function run(name, cmds, tag) {
     const bad = Object.entries(a.res || {}).filter(([, v]) => v !== true);
     ok = !bad.length;
     text = ok ? 'Выполнено' : bad.map(([id, why]) => `${LABELS[id] || id}: ${why}`).join('; ');
+    cmds.forEach(c => { if (STATES[c] && (a.res || {})[c] === true) pressed[STATES[c][0]] = STATES[c][1]; });
+    store.set('pressed', pressed);
   }
   journal = [{ t: Date.now(), name, text }, ...journal].slice(0, 40); store.set('journal', journal);
   toast(`${name}: ${text}`); haptic(ok ? 'success' : 'error'); render();
@@ -851,8 +865,8 @@ try {
     if (err || !saved) return;
     // a phone that has nothing of its own yet takes what was saved from another
     const mine = k => saved[k] && localStorage.getItem('dolphin.' + k) === null ? JSON.parse(saved[k]) : null;
-    order = mine('order') ? ordered(mine('order')) : order;
-    mainIds = mine('main') || mainIds;
+    order = mine('order') ? ordered(merged(mine('order'))) : order;
+    mainIds = mine('main') ? merged(mine('main')).filter(id => IDS.includes(id)) : mainIds;
     const remote = mine('scenarios') || {};
     Object.keys(remote).forEach(id => scenarios[id] = withWind(Object.assign({}, scenarios[id], remote[id]), remote[id]));
     settings = mine('settings') || settings;

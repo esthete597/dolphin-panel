@@ -6,6 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://ntfy.sh">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
+<link rel="preload" as="image" href="car.webp" fetchpriority="high">
 <link rel="icon" href="logo.png?v=2">
 <link rel="apple-touch-icon" href="logo.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -34,7 +35,7 @@ input[type=range]{width:100%;accent-color:var(--green);margin:12px 0 2px}
 .strip .win{display:flex;gap:6px;align-items:center;font-weight:600}.strip .win.open{color:var(--warn)}
 .badge{border-radius:999px;padding:6px 14px;font-weight:700;background:var(--tile);color:var(--mut)}
 .badge.on{background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--green)}
-.hero img{display:block;width:58%;max-width:260px;margin:12px auto 10px}
+.hero img{display:block;aspect-ratio:640/352;height:auto;width:58%;max-width:260px;margin:12px auto 10px}
 .strip .pin{width:32px;height:32px;margin-left:auto;flex:none}
 .figs{display:flex;justify-content:space-around;font-size:15px}.figs span{display:flex;gap:6px;align-items:center;color:var(--t2)}.figs b{color:var(--t)}
 .row{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--t2);margin-bottom:8px}
@@ -528,7 +529,7 @@ const tile = (it, mark) => {
 // bar, at the corners of the car as seen from above (left wheels left, front ones on top);
 // red at 2,0 and below or above 2,7, as on the tablet
 function carWithTyres() {
-  const t = car && car.tire, img = '<img src="car.png" alt="">';
+  const t = car && car.tire, img = '<img src="car.webp" alt="" decoding="async">';
   if (!t) return img;
   const bad = kpa => Math.round(kpa / 10) <= 20 || Math.round(kpa / 10) > 27;
   const chip = (i, name) => `<span class="tyre${bad(t[i]) ? ' bad' : ''}"><b>${(t[i] / 100).toFixed(1).replace('.', ',')}</b><small>${name}</small></span>`;

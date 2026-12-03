@@ -59,9 +59,17 @@ input[type=range]{width:100%;accent-color:var(--green);margin:12px 0 2px}
 .clim>*:not(.fill){position:relative}
 .sw{width:56px;height:56px;border-radius:18px;background:var(--tile);color:var(--mut);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;flex:none}
 .sw.on{background:var(--green);color:var(--on)}
-.flow{margin-left:auto;flex:none;width:46px;height:38px}
-.flow path{fill:none;stroke:var(--mut);opacity:.45;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
-.flow path.on{stroke:var(--green);opacity:1}
+.flow{margin-left:auto;flex:none;width:72px;height:56px}
+.flow *{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.flow .seat{stroke:var(--mut);stroke-width:4;opacity:.35}
+.flow .man{stroke:var(--mut);opacity:.85}.flow .head{fill:var(--mut);stroke:none}
+.flow .glass{stroke:var(--mut);stroke-width:3;opacity:.4}
+.flow .air{stroke:var(--mut);stroke-width:2.8;opacity:.3}
+.flow .air.on{stroke:var(--green);opacity:1}
+.switch{flex:none;width:46px;height:28px;border-radius:14px;background:var(--line);position:relative;transition:background .2s}
+.switch::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .2s}
+.switch.on{background:var(--green)}.switch.on::after{left:21px}
+.switch.busy{opacity:.5}
 .clim b{display:block;font-size:18px}.clim small{color:var(--mut);font-size:13px}
 small{font-size:12px;color:var(--mut)}
 .tabs{position:fixed;left:0;right:0;bottom:0;background:var(--nav);border-top:1px solid var(--line);display:flex;padding:8px 4px calc(10px + env(safe-area-inset-bottom));z-index:5}
@@ -152,7 +160,8 @@ const LINE = {
   screen: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 21h6M12 17v4"/>',
   charger: '<path d="M13 2L5 13h6l-1 9 8-11h-6z"/>',
   leaf: '<path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15M5 19c3-5 6-8 10-10"/>',
-  smile: '<circle cx="12" cy="12" r="9"/><path d="M8 14c1.500 2 6.500 2 8 0M9 9.500h.01M15 9.500h.01"/>'
+  smile: '<circle cx="12" cy="12" r="9"/><path d="M8 14c1.500 2 6.500 2 8 0M9 9.500h.01M15 9.500h.01"/>',
+  auto: '<path d="M4.500 12a7.500 7.500 0 0 1 13.200-4.900M19.500 12a7.500 7.500 0 0 1-13.200 4.900"/><path d="M18 3.500v4h-4M6 20.500v-4h4"/><path d="M10.500 9.500v5l4-2.500z"/>'
 };
 const ic = (n, s = 24) => LINE[n]
   ? `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${LINE[n]}</svg>`
@@ -538,14 +547,20 @@ function toggleWind(part) {
   if (mode < 1) return toast('Нужен хотя бы один поток');
   run(LABELS['wind_' + mode], ['wind_' + mode], 'wind');
 }
-// three streams of air, top to bottom as on the tablet: glass, face, feet; green where the car blows, grey otherwise
+// the picture a car's climate panel shows: a seated person facing the dashboard, the windshield before him and the
+// streams of air at the glass, at the face and at the feet; green where the car blows now, grey otherwise
 function airFlow() {
   const parts = (car && car.ac === 1 && WIND[car.wind || 0]) || '';
-  const one = (p, d) => `<path class="${parts.includes(p) ? 'on' : ''}" d="${d}"/>`;
-  return `<svg class="flow" viewBox="0 0 46 38" aria-hidden="true">
-    ${one('G', 'M3 8 C14 8 22 4 36 9 M31 4.500 L37 9 L31 13')}
-    ${one('F', 'M3 19 H38 M32 14 L38 19 L32 24')}
-    ${one('L', 'M3 30 C14 30 22 34 36 29 M31 25 L37 29 L31 33')}</svg>`;
+  const air = (p, d) => `<path class="air${parts.includes(p) ? ' on' : ''}" d="${d}"/>`;
+  return `<svg class="flow" viewBox="0 0 72 56" aria-hidden="true">
+    <path class="glass" d="M5 44 L23 5"/>
+    <path class="seat" d="M58 10 L60 37 M60 38 L41 40"/>
+    <g class="man"><circle class="head" cx="46" cy="10" r="5"/>
+      <path d="M48 18 L51 34" style="stroke-width:6"/><path d="M47 22 L40 29" style="stroke-width:3.5"/>
+      <path d="M51 34 L38 35" style="stroke-width:5.5"/><path d="M38 35 L36 50" style="stroke-width:4.5"/></g>
+    ${air('G', 'M32 27 C26 27 21 24 17 19 M17 24 L16.5 18.5 L22 18')}
+    ${air('F', 'M22 13 H36 M32 9 L36 13 L32 17')}
+    ${air('L', 'M16 50 H29 M25 46 L29 50 L25 54')}</svg>`;
 }
 function viewMain() {
   const w = windowsText();
@@ -624,12 +639,17 @@ function viewScenario() {
 // the journal stands folded: the last few lines, the rest under a button
 const JOURNAL_SHORT = 3;
 let journalOpen = false;
-// the car's automations: the name and the switch, nothing else
-function rulesCard() {
+// the car's automations: a row in Settings, like the scenarios, and a screen of their own with the name and a switch
+function rulesRow() {
   const rules = car && car.rules;
-  if (!rules) return '<div class="card"><div class="row"><span>Автоматизации</span></div><small>Появятся после обновления программы в машине</small></div>';
-  return `<div class="card"><div class="row"><span>Автоматизации</span></div>${rules.length ? rules.map(r => `<div class="line"><span>${esc(r.n)}</span>
-    <button class="pill${r.e ? ' on' : ''}${busy.has('rule' + r.i) ? ' busy' : ''}" data-rule="${r.i}" data-want="${r.e ? 0 : 1}" style="min-width:78px">${r.e ? 'Вкл' : 'Выкл'}</button></div>`).join('') : '<small>Пока нет автоматизаций</small>'}</div>`;
+  const sub = !rules ? 'появятся после обновления программы в машине' : rules.length ? `включено ${rules.filter(r => r.e).length} из ${rules.length}` : 'пока нет';
+  return `<button class="card clim" data-tab="rules"><span class="sw">${ic('auto', 30)}</span>
+    <span><b>Автоматизации</b><small>${sub}</small></span></button>`;
+}
+function viewRules() {
+  const rules = (car && car.rules) || [];
+  return head('Автоматизации', true) + `<div class="card">${rules.length ? rules.map(r => `<div class="line"><span>${esc(r.n)}</span>
+    <button class="switch${r.e ? ' on' : ''}${busy.has('rule' + r.i) ? ' busy' : ''}" data-rule="${r.i}" data-want="${r.e ? 0 : 1}" aria-label="${r.e ? 'Выключить' : 'Включить'}"></button></div>`).join('') : '<small>Пока нет автоматизаций</small>'}</div>`;
 }
 function viewSettings() {
   const level = key => [1, 2].map(n => `<button class="${+settings[key] === n ? 'on' : ''}" data-level="${key}" data-value="${n}">Уровень ${n}</button>`).join('');
@@ -640,7 +660,7 @@ function viewSettings() {
   <div class="card"><div class="row"><span>${ic('seatheat', 20)} Подогрев по умолчанию: водитель</span></div>
     <div class="steps">${level('seatD')}</div>
     <div class="row" style="margin-top:12px"><span>${ic('seatheat', 20)} Пассажир</span></div><div class="steps">${level('seatP')}</div></div>
-  ${rulesCard()}
+  ${rulesRow()}
   <div class="card"><div class="row"><span>${ic('pin', 20)} Открывать место в</span></div>
     <div class="steps">${[['yandex','Яндекс Картах'],['google','Google Картах']].map(([v, label]) => `<button class="${settings.maps === v ? 'on' : ''}" data-maps="${v}">${label}</button>`).join('')}</div></div>
   <div class="card"><label class="line">Тема<select data-set="theme">${options([['auto','как в Telegram'],['light','светлая'],['dark','тёмная']], settings.theme)}</select></label>
@@ -663,16 +683,16 @@ function render() {
   // a redraw in the middle of a long press or a drag would drop the finger's element
   if (holding || dragging) { renderLater = true; return; }
   applyTheme();
-  $('app').innerHTML = { main: viewMain, commands: viewCommands, climate: viewClimate, settings: viewSettings, scenario: viewScenario }[tab]();
+  $('app').innerHTML = { main: viewMain, commands: viewCommands, climate: viewClimate, settings: viewSettings, scenario: viewScenario, rules: viewRules }[tab]();
   $('tabs').innerHTML = [['main','car','Машина'], ['commands','grid','Команды'], ['settings','gear','Настройки']]
-    .map(([id, icon, label]) => `<button class="tab${tab === id || (id === 'main' && tab === 'climate') || (id === 'settings' && tab === 'scenario') ? ' on' : ''}" data-tab="${id}">${ic(icon, id === 'main' ? 28 : 24)}<span>${label}</span></button>`).join('');
+    .map(([id, icon, label]) => `<button class="tab${tab === id || (id === 'main' && tab === 'climate') || (id === 'settings' && (tab === 'scenario' || tab === 'rules')) ? ' on' : ''}" data-tab="${id}">${ic(icon, id === 'main' ? 28 : 24)}<span>${label}</span></button>`).join('');
   $('app').classList.toggle('home', tab === 'main');
   if (tab === 'main') bindClimate();
   if (tab === 'commands' && editing) bindDrag();
-  try { if (tab === 'climate' || tab === 'scenario' || editing === 'main') TG.BackButton.show(); else TG.BackButton.hide(); } catch (e) {}
+  try { if (tab === 'climate' || tab === 'scenario' || tab === 'rules' || editing === 'main') TG.BackButton.show(); else TG.BackButton.hide(); } catch (e) {}
 }
 function go(next) { journalOpen = false; tab = next; editing = null; render(); window.scrollTo(0, 0); }
-function back() { if (!$('viewer').hidden) return closeViewer(); if (tab === 'scenario') go('settings'); else if (tab === 'commands') go('commands'); else go('main'); }
+function back() { if (!$('viewer').hidden) return closeViewer(); if (tab === 'scenario' || tab === 'rules') go('settings'); else if (tab === 'commands') go('commands'); else go('main'); }
 
 // short press: climate settings; held for 0.9 s (the bar fills left to right): on with the saved values, or off
 const HOLD_MS = 900;

@@ -21,8 +21,12 @@
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 /* the plain colour is what iOS paints the strip with the clock in, outside Telegram */
-html{background-color:var(--bg1);overscroll-behavior-y:none}
-body{background:linear-gradient(var(--bg1),var(--bg2)) fixed var(--bg1);color:var(--t);font-family:-apple-system,Roboto,"Segoe UI",sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* scrolling (owner, 2026-12-05: «плавнее и везде одинаково»): the phone's own scrolling with its soft stop at the ends,
+   nothing in the page holds it back (see the press delay and the background layer below) */
+html{background-color:var(--bg1);overscroll-behavior-y:auto;-webkit-overflow-scrolling:touch}
+/* the gradient lies on its own fixed layer: a «fixed» page background is repainted on every step of a scroll */
+body::before{content:'';position:fixed;inset:0;z-index:-1;background:linear-gradient(var(--bg1),var(--bg2));pointer-events:none}
+body{background:transparent;color:var(--t);font-family:-apple-system,Roboto,"Segoe UI",sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 main{max-width:480px;margin:0 auto;padding:10px 14px calc(84px + env(safe-area-inset-bottom))}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .head{display:flex;justify-content:space-between;align-items:center;margin:2px 4px 8px}
@@ -84,7 +88,7 @@ small{font-size:12px;color:var(--mut)}
 .line:last-child{border-bottom:0}
 select,input[type=text]{font:inherit;font-size:16px;background:var(--tile);color:var(--t);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:130px}
 .shade{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10;display:flex;align-items:flex-end;justify-content:center}
-.sheet{background:var(--card);border-radius:22px 22px 0 0;width:100%;max-width:480px;max-height:85vh;overflow:auto;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+.sheet{background:var(--card);border-radius:22px 22px 0 0;width:100%;max-width:480px;max-height:85vh;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
 .sheet h3{font-size:17px;margin-bottom:10px}.sheet .pill{margin-top:8px}
 .toast{position:fixed;left:16px;right:16px;bottom:calc(86px + env(safe-area-inset-bottom));max-width:448px;margin:0 auto;background:var(--t);color:var(--bg1);border-radius:14px;padding:12px 14px;font-size:14px;text-align:center;z-index:20}
 .around{display:flex;align-items:center;gap:6px;padding:0 10px;margin:8px 0 10px}
@@ -120,7 +124,8 @@ main.leave{animation:leave .18s ease-in forwards}
 main.enter{animation:enter .45s cubic-bezier(.22,.9,.3,1)}
 button,.dot,.card,.sw,.badge,.tab,.tyre,.steps button,.pill,.acbtn,.toggle{transition:background-color .25s ease,color .25s ease,border-color .25s ease,transform .14s ease,opacity .2s ease,box-shadow .2s ease}
 .flow path{transition:fill .3s ease,opacity .3s ease}
-button:active:not(.clim):not(.tab),.cmd:active{transform:scale(.96)}
+/* the press shows only when the finger stays a moment: a finger that starts a scroll does not shrink what it touched */
+button:active:not(.clim):not(.tab),.cmd:active{transform:scale(.96);transition-delay:.09s}
 .editing .cmd:active{transform:none}.cmd.lift,.cmd.lift:active{transform:scale(1.12)}
 .tick{display:inline-block;animation:tick .3s ease}
 .shade:not([hidden]){animation:fadein .28s ease}.shade:not([hidden]) .sheet{animation:up .4s cubic-bezier(.22,.9,.3,1)}
@@ -835,8 +840,8 @@ function render() {
     lastScreen = screen;
     app.innerHTML = html;
     app.classList.remove('leave', 'enter'); void app.offsetWidth; app.classList.add('enter');
-    if (toTop) { toTop = false; window.scrollTo(0, 0); }
-  } else { patch(app, html); if (toTop) { toTop = false; window.scrollTo(0, 0); } }
+    if (toTop) { toTop = false; window.scrollTo({ top: 0, behavior: 'instant' }); }
+  } else { patch(app, html); if (toTop) { toTop = false; window.scrollTo({ top: 0, behavior: 'instant' }); } }
   app.classList.toggle('home', tab === 'main');
   if (tab === 'main') bindClimate();
   if (tab === 'commands' && editing) bindDrag();
@@ -890,7 +895,7 @@ function bindDrag() {
     if (!dragging || !last) { rolling = 0; return; }
     const bottom = window.innerHeight - ($('tabs').offsetHeight || 0);
     const dy = last.y < EDGE_PX ? -(EDGE_PX - last.y) / 6 : last.y > bottom - EDGE_PX ? (last.y - bottom + EDGE_PX) / 6 : 0;
-    if (dy) { window.scrollBy(0, dy); place(last.x, last.y); }
+    if (dy) { window.scrollBy({ top: dy, behavior: 'instant' }); place(last.x, last.y); }
     rolling = requestAnimationFrame(roll);
   };
   const lift = () => {

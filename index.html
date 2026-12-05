@@ -50,13 +50,14 @@ input[type=range]{width:100%;accent-color:var(--green);margin:12px 0 2px}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 .cmd.busy .dot{animation:pulse .8s infinite alternate}
 @keyframes pulse{to{opacity:.35}}
-.editing .cmd{touch-action:none}
+.editing .cmd{touch-action:pan-y}
+.cmd.lift{transform:scale(1.12);z-index:3}.cmd.lift .dot{box-shadow:0 8px 20px rgba(0,0,0,.28)}
 .mark{position:absolute;top:-6px;right:calc(50% - 36px);width:22px;height:22px;border-radius:50%;color:#fff;background:var(--bad);font-size:17px;line-height:20px;font-style:normal}
 .mark.add{background:var(--green)}
-.cmd.drag{opacity:.4}
+.cmd.drag{opacity:.85}
 .clim{position:relative;overflow:hidden;display:flex;gap:14px;align-items:center;width:100%;text-align:left;padding:12px 14px;touch-action:pan-y}
 .clim .fill{position:absolute;inset:0;width:0;background:color-mix(in srgb,var(--green) 55%,transparent)}
-.clim.hold .fill{width:100%;transition:width .9s linear}
+.clim.hold .fill{width:100%;transition:width .7s linear}
 .clim>*:not(.fill){position:relative}
 .sw{width:56px;height:56px;border-radius:18px;background:var(--tile);color:var(--mut);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;flex:none}
 .sw.on{background:var(--green);color:var(--on)}
@@ -105,6 +106,25 @@ select,input[type=text]{font:inherit;font-size:16px;background:var(--tile);color
 .standalone main.home .quick{flex:1;display:flex;flex-direction:column}
 .standalone main.home .quick .grid{flex:1;align-content:space-evenly}
 .pull{position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:25;background:var(--t);color:var(--bg1);border-radius:999px;padding:8px 14px;font-size:13px;white-space:nowrap;pointer-events:none}
+/* ---------- smoothness (owner, 2026-12-05): screens come in softly, colours and switches change gently ---------- */
+@keyframes enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}
+@keyframes down{from{transform:none}to{transform:translateY(100%)}}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+@keyframes fadeout{from{opacity:1}to{opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes tick{from{opacity:.35;transform:translateY(-4px)}to{opacity:1;transform:none}}
+main.enter{animation:enter .26s cubic-bezier(.2,.8,.2,1)}
+button,.dot,.card,.sw,.badge,.tab,.tyre,.steps button,.pill,.acbtn,.toggle{transition:background-color .25s ease,color .25s ease,border-color .25s ease,transform .14s ease,opacity .2s ease,box-shadow .2s ease}
+.flow path{transition:fill .3s ease,opacity .3s ease}
+button:active:not(.clim):not(.tab),.cmd:active{transform:scale(.96)}
+.editing .cmd:active{transform:none}.cmd.lift,.cmd.lift:active{transform:scale(1.12)}
+.tick{display:inline-block;animation:tick .3s ease}
+.shade:not([hidden]){animation:fadein .2s ease}.shade:not([hidden]) .sheet{animation:up .3s cubic-bezier(.2,.8,.2,1)}
+.shade.closing{animation:fadeout .2s ease forwards}.shade.closing .sheet{animation:down .22s ease forwards}
+.toast:not([hidden]){animation:rise .25s cubic-bezier(.2,.8,.2,1)}.toast.closing{animation:fadeout .25s ease forwards}
+.viewer:not([hidden]){animation:fadein .22s ease}.viewer.closing{animation:fadeout .2s ease forwards}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -216,8 +236,9 @@ const ITEMS = [
   { id:'wp', toggle:true },
   { id:'cb', toggle:true },
   { id:'scr', name:'Экран выкл', icon:'screen', cmds:['screen_off'] },
-  { id:'ch', toggle:true },
-  { id:'air', toggle:true }
+  { id:'ch', toggle:true }
+  // «Воздух внутри / снаружи» is not a command tile any more (owner, 2026-12-05): its key lives in «Климат»;
+  // a saved screen holding 'air' simply drops it (ordered() keeps only ids that exist)
 ];
 // before 1.6.5 each of these was two buttons: a saved screen keeps the merged one in the first one's place
 const MERGED = { acme:'acm', acmc:'acm', wpu:'wp', wpd:'wp', cbn:'cb', cbf:'cb', chn:'ch', chf:'ch', rin:'air', rout:'air' };
@@ -250,8 +271,6 @@ function face(it) {
     case 'wp': return two(state('wipers') === 1, 'Дворники опущены', 'Дворники подняты', 'wiper', 'wipers_up', 'wipers_down');
     case 'cb': return two(state('cabin') === 1, 'Свет в салоне выкл', 'Свет в салоне вкл', 'bulb', 'cabin_on', 'cabin_off');
     case 'ch': return two(state('wcharge') === 1, 'Беспроводная зарядка выкл', 'Беспроводная зарядка вкл', 'charger', 'charger_on', 'charger_off');
-    case 'air': return c.circ === 1 ? { name:'Воздух внутри', icon:'recirc', cmds:['air_out'], on:false }
-      : { name:'Воздух снаружи', icon:'fresh', cmds:['air_in'], on:true };
   }
   const driver = it.id === 'sd', on = (driver ? c.seatD : c.seatP) > 0;
   const level = on ? 0 : (driver ? settings.seatD : settings.seatP);
@@ -422,13 +441,13 @@ async function run(name, cmds, tag) {
 // ---------- photos ----------
 // The car takes the picture, seals it with the same key and leaves it on the relay; it is opened here and
 // kept nowhere on the phone.
-let shot = 0, shotUrl = null;
+let shot = 0, shotUrl = null, viewerGen = 0;
 function viewer(title, note, url) {
   if (shotUrl && shotUrl !== url) { URL.revokeObjectURL(shotUrl); }
   shotUrl = url || null;
   $('viewerTitle').textContent = title; $('viewerNote').textContent = note;
   $('viewerImg').hidden = !url; if (url) $('viewerImg').src = url; else $('viewerImg').removeAttribute('src');
-  $('viewer').hidden = false;
+  viewerGen++; $('viewer').classList.remove('closing'); $('viewer').hidden = false;
   zoomReset();
   // a finger on the photo must not pull the mini app down
   try { TG.disableVerticalSwipes(); } catch (e) {}
@@ -479,8 +498,17 @@ function closeViewer() {
   zoomReset();
   try { TG.enableVerticalSwipes(); } catch (e) {}
   shot++;
-  if (shotUrl) URL.revokeObjectURL(shotUrl);
-  shotUrl = null; $('viewerImg').removeAttribute('src'); $('viewer').hidden = true;
+  const v = $('viewer'), url = shotUrl, mine = viewerGen;
+  shotUrl = null;
+  // fades out first; the picture is let go once it is gone
+  if (!v.hidden && !v.classList.contains('closing')) {
+    v.classList.add('closing');
+    setTimeout(() => {
+      v.classList.remove('closing');
+      if (viewerGen === mine) { v.hidden = true; $('viewerImg').removeAttribute('src'); }
+      if (url) URL.revokeObjectURL(url);
+    }, 200);
+  } else { if (url) URL.revokeObjectURL(url); $('viewerImg').removeAttribute('src'); v.hidden = true; }
   render();
 }
 async function demoPhoto(name) {
@@ -529,11 +557,19 @@ function haptic(kind) {
 }
 let toastTimer;
 function toast(text) {
-  $('toast').textContent = text; $('toast').hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 4000);
+  const el = $('toast');
+  el.classList.remove('closing'); el.textContent = text; el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.classList.add('closing'); toastTimer = setTimeout(() => { el.hidden = true; el.classList.remove('closing'); }, 250); }, 4000);
 }
-function sheet(html) { $('sheet').innerHTML = html; $('shade').hidden = false; }
-function closeSheet() { $('shade').hidden = true; }
+let sheetTimer = null;
+function sheet(html) { clearTimeout(sheetTimer); $('shade').classList.remove('closing'); $('sheet').innerHTML = html; $('shade').hidden = false; }
+function closeSheet() {
+  const sh = $('shade');
+  if (sh.hidden || sh.classList.contains('closing')) return;
+  sh.classList.add('closing');
+  sheetTimer = setTimeout(() => { sh.hidden = true; sh.classList.remove('closing'); }, 220);
+}
 $('shade').addEventListener('click', e => { if (e.target === $('shade')) closeSheet(); });
 
 function press(it) {
@@ -646,14 +682,14 @@ function viewCommands() {
         <div class="grid" id="drag">${mainIds.map(id => tile(item(id), `<i class="mark" data-mark="${id}">−</i>`)).join('')}</div></div>
       <div class="card"><div class="row"><span>Можно добавить</span></div>
         <div class="grid">${rest.map(id => tile(item(id), `<i class="mark add" data-mark="${id}">+</i>`)).join('') || '<small>Всё уже на главном</small>'}</div></div>
-      <div class="card"><small>Перетаскивайте значки, чтобы поменять порядок. «−» убирает с главного, «+» добавляет.</small></div>`;
+      <div class="card"><small>Подержите значок, пока он не приподнимется, и перетащите, чтобы поменять порядок. «−» убирает с главного, «+» добавляет.</small></div>`;
   }
   const moving = editing === 'order';
   return head('Команды') + `<div class="buttons">
       <button class="pill${moving ? ' on' : ''}" data-act="${moving ? 'done' : 'order'}">${moving ? 'Готово' : 'Изменить'}</button>
       <button class="pill" data-act="main-edit">Главный экран</button></div>
     <div class="card${moving ? ' editing' : ''}"><div class="grid" id="drag">${order.map(id => tile(item(id))).join('')}</div></div>
-    ${moving ? '<div class="card"><small>Перетащите значок на нужное место.</small></div>' : ''}`;
+    ${moving ? '<div class="card"><small>Подержите значок, пока он не приподнимется, и перетащите на нужное место. Страница листается как обычно.</small></div>' : ''}`;
 }
 function viewClimate() {
   const c = car || {};
@@ -736,15 +772,58 @@ function applyTheme() {
   document.querySelector('meta[name="theme-color"]').content = dark ? '#0A1628' : '#CDE3F2';
   try { TG.setHeaderColor(dark ? '#0A1628' : '#CDE3F2'); TG.setBackgroundColor(dark ? '#0A1628' : '#CDE3F2'); } catch (e) {}
 }
-let holding = false, dragging = null, renderLater = false;
+let holding = false, dragging = null, renderLater = false, lastScreen = null;
+// The same screen drawn again (a new status, a pressed key) changes in place rather than being replaced, so the
+// colours, switches and the climate bar move smoothly (CSS transitions need the same element). Numbers that change
+// get a short soft «tick». Elements are matched by position; a different kind of element or tile is simply replaced.
+function patch(el, html) {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  morph(el, t.content);
+}
+function morph(from, to) {
+  const a = [...from.childNodes], b = [...to.childNodes];
+  b.forEach((n, i) => {
+    const o = a[i];
+    if (!o) { from.appendChild(n); return; }
+    const same = o.nodeType === n.nodeType && o.nodeName === n.nodeName &&
+      (o.nodeType !== 1 || (o.id === n.id && o.getAttribute('data-item') === n.getAttribute('data-item')));
+    if (!same) { from.replaceChild(n, o); return; }
+    if (o.nodeType !== 1) {
+      if (o.nodeValue !== n.nodeValue) {
+        o.nodeValue = n.nodeValue;
+        const p = o.parentNode;
+        if (p && p.nodeName === 'B') { p.classList.remove('tick'); void p.offsetWidth; p.classList.add('tick'); }
+      }
+      return;
+    }
+    const keepTick = o.classList.contains('tick');
+    for (const at of [...o.attributes]) if (!n.hasAttribute(at.name)) o.removeAttribute(at.name);
+    for (const at of [...n.attributes]) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
+    if (keepTick) o.classList.add('tick');
+    morph(o, n);
+    // a field the finger is on keeps what it holds (a slider being dragged does not jump back)
+    if (o.nodeName === 'INPUT' && o !== document.activeElement) { o.value = n.getAttribute('value') || ''; o.checked = n.hasAttribute('checked'); }
+    if (o.nodeName === 'SELECT') { const opt = o.querySelector('option[selected]'); if (opt) o.value = opt.value; }
+  });
+  while (from.childNodes.length > b.length) from.removeChild(from.lastChild);
+}
 function render() {
   // a redraw in the middle of a long press or a drag would drop the finger's element
   if (holding || dragging) { renderLater = true; return; }
   applyTheme();
-  $('app').innerHTML = { main: viewMain, commands: viewCommands, climate: viewClimate, settings: viewSettings, scenario: viewScenario, rules: viewRules }[tab]();
-  $('tabs').innerHTML = [['main','car','Машина'], ['commands','grid','Команды'], ['settings','gear','Настройки']]
-    .map(([id, icon, label]) => `<button class="tab${tab === id || (id === 'main' && tab === 'climate') || (id === 'settings' && (tab === 'scenario' || tab === 'rules')) ? ' on' : ''}" data-tab="${id}">${ic(icon, id === 'main' ? 28 : 24)}<span>${label}</span></button>`).join('');
-  $('app').classList.toggle('home', tab === 'main');
+  const html = { main: viewMain, commands: viewCommands, climate: viewClimate, settings: viewSettings, scenario: viewScenario, rules: viewRules }[tab]();
+  const screen = [tab, editing, scenario].join('|');
+  const app = $('app');
+  if (screen !== lastScreen) {
+    // another screen: drawn anew and rises in softly
+    lastScreen = screen;
+    app.innerHTML = html;
+    app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter');
+  } else patch(app, html);
+  patch($('tabs'), [['main','car','Машина'], ['commands','grid','Команды'], ['settings','gear','Настройки']]
+    .map(([id, icon, label]) => `<button class="tab${tab === id || (id === 'main' && tab === 'climate') || (id === 'settings' && (tab === 'scenario' || tab === 'rules')) ? ' on' : ''}" data-tab="${id}">${ic(icon, id === 'main' ? 28 : 24)}<span>${label}</span></button>`).join(''));
+  app.classList.toggle('home', tab === 'main');
   if (tab === 'main') bindClimate();
   if (tab === 'commands' && editing) bindDrag();
   try { if (tab === 'climate' || tab === 'scenario' || tab === 'rules' || editing === 'main') TG.BackButton.show(); else TG.BackButton.hide(); } catch (e) {}
@@ -752,18 +831,19 @@ function render() {
 function go(next) { journalOpen = false; tab = next; editing = null; render(); window.scrollTo(0, 0); }
 function back() { if (!$('viewer').hidden) return closeViewer(); if (tab === 'scenario' || tab === 'rules') go('settings'); else if (tab === 'commands') go('commands'); else go('main'); }
 
-// short press: climate settings; held for 0.9 s (the bar fills left to right): on with the saved values, or off
-const HOLD_MS = 900;
+// short press: climate settings; held for 0.9 s (the bar fills left to right): on with the saved values, or off.
+// The fill shows only once the finger stays (owner, 2026-12-05): a plain tap opens the settings without it.
+const HOLD_MS = 900, FILL_AFTER_MS = 200;
 function bindClimate() {
   const bar = $('clim');
-  let timer = null, x = 0, y = 0, fired = false, cancelled = false;
+  let timer = null, fill = null, x = 0, y = 0, fired = false, cancelled = false;
   const stop = () => {
-    clearTimeout(timer); timer = null; holding = false; bar.classList.remove('hold');
+    clearTimeout(timer); timer = null; clearTimeout(fill); fill = null; holding = false; bar.classList.remove('hold');
     if (renderLater) { renderLater = false; render(); }
   };
   bar.onpointerdown = e => {
     x = e.clientX; y = e.clientY; fired = false; cancelled = false; holding = true;
-    void bar.offsetWidth; bar.classList.add('hold');
+    fill = setTimeout(() => { void bar.offsetWidth; bar.classList.add('hold'); }, FILL_AFTER_MS);
     timer = setTimeout(() => {
       fired = true; haptic('medium'); stop();
       const on = car && car.ac === 1;
@@ -777,30 +857,58 @@ function bindClimate() {
   bar.onpointerup = () => { const short = !fired && !cancelled && timer !== null; stop(); if (short) go('climate'); };
   bar.oncontextmenu = e => e.preventDefault();
 }
+// Moving tiles (owner, 2026-12-05): the page scrolls as usual; a tile held still for a moment lifts and follows the
+// finger, and near the top or bottom of the screen the page scrolls by itself, so any tile reaches any place.
+const LIFT_MS = 350, EDGE_PX = 90;
 function bindDrag() {
   const grid = $('drag');
-  let start = null;
-  grid.onpointerdown = e => {
-    const el = e.target.closest('[data-item]');
-    if (!el || e.target.dataset.mark) return;
-    start = { el, x: e.clientX, y: e.clientY };
-    grid.setPointerCapture(e.pointerId);
-  };
-  grid.onpointermove = e => {
-    if (!start) return;
-    if (!dragging && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) { dragging = start.el; dragging.classList.add('drag'); }
-    if (!dragging) return;
-    const over = document.elementFromPoint(e.clientX, e.clientY);
+  let start = null, liftTimer = null, last = null, rolling = 0;
+  const place = (x, y) => {
+    const over = document.elementFromPoint(x, y);
     const target = over && over.closest('[data-item]');
     if (target && target !== dragging && target.parentNode === grid) {
       const kids = [...grid.children];
       grid.insertBefore(dragging, kids.indexOf(dragging) < kids.indexOf(target) ? target.nextSibling : target);
     }
   };
+  // while carried near an edge: scroll a little every frame and keep the tile under the finger
+  const roll = () => {
+    if (!dragging || !last) { rolling = 0; return; }
+    const bottom = window.innerHeight - ($('tabs').offsetHeight || 0);
+    const dy = last.y < EDGE_PX ? -(EDGE_PX - last.y) / 6 : last.y > bottom - EDGE_PX ? (last.y - bottom + EDGE_PX) / 6 : 0;
+    if (dy) { window.scrollBy(0, dy); place(last.x, last.y); }
+    rolling = requestAnimationFrame(roll);
+  };
+  const lift = () => {
+    if (!start) return;
+    dragging = start.el; dragging.classList.add('lift', 'drag'); haptic('light');
+    try { grid.setPointerCapture(start.id); } catch (e) {}
+    last = { x: start.x, y: start.y };
+    if (!rolling) rolling = requestAnimationFrame(roll);
+  };
+  grid.onpointerdown = e => {
+    const el = e.target.closest('[data-item]');
+    if (!el || e.target.dataset.mark) return;
+    start = { el, x: e.clientX, y: e.clientY, id: e.pointerId };
+    clearTimeout(liftTimer); liftTimer = setTimeout(lift, LIFT_MS);
+  };
+  grid.onpointermove = e => {
+    if (!start) return;
+    // moved before it lifted: the finger scrolls the page, nothing is carried
+    if (!dragging) { if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) { clearTimeout(liftTimer); start = null; } return; }
+    last = { x: e.clientX, y: e.clientY };
+    place(e.clientX, e.clientY);
+  };
+  // a carried tile holds the page still (the browser would scroll instead); a non-passive handler can say so
+  grid.ontouchmove = e => { if (dragging) e.preventDefault(); };
+  grid.oncontextmenu = e => e.preventDefault();
   grid.onpointerup = grid.onpointercancel = () => {
+    clearTimeout(liftTimer);
     const moved = dragging;
-    start = null; dragging = null; renderLater = false;
+    start = null; dragging = null; last = null; renderLater = false;
+    if (rolling) { cancelAnimationFrame(rolling); rolling = 0; }
     if (!moved) return;
+    moved.classList.remove('lift', 'drag');
     const now = [...grid.children].map(el => el.dataset.item);
     if (editing === 'main') { mainIds = now; store.set('main', mainIds); } else { order = now; store.set('order', order); }
     render();

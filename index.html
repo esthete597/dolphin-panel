@@ -50,7 +50,10 @@ input[type=range]{width:100%;accent-color:var(--green);margin:12px 0 2px}
 .dot{width:52px;height:52px;border-radius:18px;background:var(--tile);color:var(--green);display:flex;align-items:center;justify-content:center;font-size:28px}
 .dot.on{background:var(--green);color:var(--on)}
 /* a touched tile lights only when the finger stays a moment: a finger scrolling past lights nothing (owner, 2026-12-05) */
-.cmd:active .dot{background:var(--green);color:var(--on);transition-delay:.09s}
+/* the phone's own «:active» is not used on touch: it lights whatever a scrolling finger lands on. The page itself marks a
+   press («pressed») once it is sure the finger is not scrolling; a mouse keeps «:active» */
+.cmd.pressed .dot{background:var(--green);color:var(--on)}
+@media (hover:hover) and (pointer:fine){.cmd:active .dot{background:var(--green);color:var(--on)}}
 .cmd.flip .dot{animation:flip .55s ease}.cmd.flip>span:last-child{animation:fade .55s ease}
 @keyframes flip{0%{transform:rotateY(90deg) scale(.85)}60%{transform:rotateY(-12deg) scale(1.06)}100%{transform:none}}
 @keyframes fade{from{opacity:0}to{opacity:1}}
@@ -127,8 +130,9 @@ main.enter{animation:enter .45s cubic-bezier(.22,.9,.3,1)}
 button,.dot,.card,.sw,.badge,.tab,.tyre,.steps button,.pill,.acbtn,.toggle{transition:background-color .25s ease,color .25s ease,border-color .25s ease,transform .14s ease,opacity .2s ease,box-shadow .2s ease}
 .flow path{transition:fill .3s ease,opacity .3s ease}
 /* the press shows only when the finger stays a moment: a finger that starts a scroll does not shrink what it touched */
-button:active:not(.clim):not(.tab),.cmd:active{transform:scale(.96);transition-delay:.09s}
-.editing .cmd:active{transform:none}.cmd.lift,.cmd.lift:active{transform:scale(1.12)}
+button.pressed:not(.clim):not(.tab),.cmd.pressed{transform:scale(.96)}
+@media (hover:hover) and (pointer:fine){button:active:not(.clim):not(.tab),.cmd:active{transform:scale(.96)}}
+.editing .cmd.pressed,.editing .cmd:active{transform:none}.cmd.lift,.cmd.lift:active{transform:scale(1.12)}
 .tick{display:inline-block;animation:tick .3s ease}
 .shade:not([hidden]){animation:fadein .28s ease}.shade:not([hidden]) .sheet{animation:up .4s cubic-bezier(.22,.9,.3,1)}
 .shade.closing{animation:fadeout .26s ease forwards}.shade.closing .sheet{animation:down .26s ease-in forwards}
@@ -808,10 +812,11 @@ function morph(from, to) {
       }
       return;
     }
-    const keepTick = o.classList.contains('tick');
+    const keepTick = o.classList.contains('tick'), keepPress = o.classList.contains('pressed');
     for (const at of [...o.attributes]) if (!n.hasAttribute(at.name)) o.removeAttribute(at.name);
     for (const at of [...n.attributes]) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
     if (keepTick) o.classList.add('tick');
+    if (keepPress) o.classList.add('pressed');
     morph(o, n);
     // a field the finger is on keeps what it holds (a slider being dragged does not jump back)
     if (o.nodeName === 'INPUT' && o !== document.activeElement) { o.value = n.getAttribute('value') || ''; o.checked = n.hasAttribute('checked'); }
@@ -951,24 +956,42 @@ function setScenario(key, value) {
 // ---------- no presses while scrolling (owner, 2026-12-05: «при скроллинге кнопки никакие не нажимались», everywhere) ----------
 // A tap counts only when the finger stayed in place and nothing scrolled under it: a finger that moved more than a few
 // pixels, a page or a sheet that scrolled while it was down, or a touch that only stops a page still gliding is not a press.
-const TAP_SLOP_PX = 10, GLIDE_MS = 180;
+const TAP_SLOP_PX = 10, GLIDE_MS = 180, PRESS_AFTER_MS = 140, FLASH_MS = 150;
 let touch = null, lastScroll = 0;
-document.addEventListener('scroll', () => { lastScroll = Date.now(); if (touch) touch.moved = true; }, { capture:true, passive:true });
+// what shows a press: the key under the finger, lit only when the page is sure it is a press
+const pressable = el => el && el.closest && el.closest('button,.cmd');
+const unpress = () => { if (touch && touch.el) touch.el.classList.remove('pressed'); if (touch) clearTimeout(touch.timer); };
+document.addEventListener('scroll', () => { lastScroll = Date.now(); if (touch) { touch.moved = true; unpress(); } }, { capture:true, passive:true });
 document.addEventListener('touchstart', e => {
+  unpress();
   const t = e.touches[0];
-  touch = { x: t.clientX, y: t.clientY, moved: e.touches.length > 1, gliding: Date.now() - lastScroll < GLIDE_MS };
+  touch = { x: t.clientX, y: t.clientY, moved: e.touches.length > 1, gliding: Date.now() - lastScroll < GLIDE_MS, el: pressable(e.target), timer: null };
+  // a finger that stays still a moment on a key: that key shows the press (a scroll starts well before)
+  if (touch.el && !touch.moved && !touch.gliding) {
+    const mine = touch;
+    mine.timer = setTimeout(() => { if (touch === mine && !mine.moved) mine.el.classList.add('pressed'); }, PRESS_AFTER_MS);
+  }
 }, { capture:true, passive:true });
 document.addEventListener('touchmove', e => {
   if (!touch) return;
   const t = e.touches[0];
-  if (e.touches.length > 1 || Math.hypot(t.clientX - touch.x, t.clientY - touch.y) > TAP_SLOP_PX) touch.moved = true;
+  if (e.touches.length > 1 || Math.hypot(t.clientX - touch.x, t.clientY - touch.y) > TAP_SLOP_PX) { touch.moved = true; unpress(); }
 }, { capture:true, passive:true });
+document.addEventListener('touchend', () => {
+  // a held key lets go of its press a moment after the finger
+  const el = touch && touch.el;
+  if (touch) clearTimeout(touch.timer);
+  if (el && el.classList.contains('pressed')) setTimeout(() => el.classList.remove('pressed'), 90);
+}, { capture:true, passive:true });
+document.addEventListener('touchcancel', () => { unpress(); if (touch) touch.moved = true; }, { capture:true, passive:true });
 window.addEventListener('click', e => {
   // a mouse or a keyboard has no touch: always a press
   if (!touch) return;
-  const wasScroll = touch.moved || touch.gliding;
+  const wasScroll = touch.moved || touch.gliding, el = touch.el;
   touch = null;
-  if (wasScroll) { e.stopPropagation(); e.preventDefault(); }
+  if (wasScroll) { e.stopPropagation(); e.preventDefault(); return; }
+  // a quick tap: a short flash, so the finger sees the key took it
+  if (el && !el.classList.contains('pressed')) { el.classList.add('pressed'); setTimeout(() => el.classList.remove('pressed'), FLASH_MS); }
 }, true);
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tab],[data-act],[data-mark],[data-item],[data-run],[data-rule],[data-wind],[data-part],[data-key],[data-scenario],[data-level],[data-maps]');

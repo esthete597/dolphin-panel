@@ -107,23 +107,26 @@ select,input[type=text]{font:inherit;font-size:16px;background:var(--tile);color
 .standalone main.home .quick .grid{flex:1;align-content:space-evenly}
 .pull{position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:25;background:var(--t);color:var(--bg1);border-radius:999px;padding:8px 14px;font-size:13px;white-space:nowrap;pointer-events:none}
 /* ---------- smoothness (owner, 2026-12-05): screens come in softly, colours and switches change gently ---------- */
-@keyframes enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes enter{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes leave{from{opacity:1;transform:none}to{opacity:0;transform:translateY(-6px)}}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
 @keyframes down{from{transform:none}to{transform:translateY(100%)}}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 @keyframes fadeout{from{opacity:1}to{opacity:0}}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 @keyframes tick{from{opacity:.35;transform:translateY(-4px)}to{opacity:1;transform:none}}
-main.enter{animation:enter .26s cubic-bezier(.2,.8,.2,1)}
+/* a screen change in two steps (owner, 2026-12-05: «чуть плавнее»): the old one fades away, the new one rises in slowly */
+main.leave{animation:leave .18s ease-in forwards}
+main.enter{animation:enter .45s cubic-bezier(.22,.9,.3,1)}
 button,.dot,.card,.sw,.badge,.tab,.tyre,.steps button,.pill,.acbtn,.toggle{transition:background-color .25s ease,color .25s ease,border-color .25s ease,transform .14s ease,opacity .2s ease,box-shadow .2s ease}
 .flow path{transition:fill .3s ease,opacity .3s ease}
 button:active:not(.clim):not(.tab),.cmd:active{transform:scale(.96)}
 .editing .cmd:active{transform:none}.cmd.lift,.cmd.lift:active{transform:scale(1.12)}
 .tick{display:inline-block;animation:tick .3s ease}
-.shade:not([hidden]){animation:fadein .2s ease}.shade:not([hidden]) .sheet{animation:up .3s cubic-bezier(.2,.8,.2,1)}
-.shade.closing{animation:fadeout .2s ease forwards}.shade.closing .sheet{animation:down .22s ease forwards}
+.shade:not([hidden]){animation:fadein .28s ease}.shade:not([hidden]) .sheet{animation:up .4s cubic-bezier(.22,.9,.3,1)}
+.shade.closing{animation:fadeout .26s ease forwards}.shade.closing .sheet{animation:down .26s ease-in forwards}
 .toast:not([hidden]){animation:rise .25s cubic-bezier(.2,.8,.2,1)}.toast.closing{animation:fadeout .25s ease forwards}
-.viewer:not([hidden]){animation:fadein .22s ease}.viewer.closing{animation:fadeout .2s ease forwards}
+.viewer:not([hidden]){animation:fadein .3s ease}.viewer.closing{animation:fadeout .2s ease forwards}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 [hidden]{display:none!important}
 </style>
@@ -568,7 +571,7 @@ function closeSheet() {
   const sh = $('shade');
   if (sh.hidden || sh.classList.contains('closing')) return;
   sh.classList.add('closing');
-  sheetTimer = setTimeout(() => { sh.hidden = true; sh.classList.remove('closing'); }, 220);
+  sheetTimer = setTimeout(() => { sh.hidden = true; sh.classList.remove('closing'); }, 260);
 }
 $('shade').addEventListener('click', e => { if (e.target === $('shade')) closeSheet(); });
 
@@ -772,7 +775,8 @@ function applyTheme() {
   document.querySelector('meta[name="theme-color"]').content = dark ? '#0A1628' : '#CDE3F2';
   try { TG.setHeaderColor(dark ? '#0A1628' : '#CDE3F2'); TG.setBackgroundColor(dark ? '#0A1628' : '#CDE3F2'); } catch (e) {}
 }
-let holding = false, dragging = null, renderLater = false, lastScreen = null;
+let holding = false, dragging = null, renderLater = false, lastScreen = null, leaving = false, toTop = false;
+const LEAVE_MS = 180;
 // The same screen drawn again (a new status, a pressed key) changes in place rather than being replaced, so the
 // colours, switches and the climate bar move smoothly (CSS transitions need the same element). Numbers that change
 // get a short soft «tick». Elements are matched by position; a different kind of element or tile is simply replaced.
@@ -811,24 +815,34 @@ function morph(from, to) {
 function render() {
   // a redraw in the middle of a long press or a drag would drop the finger's element
   if (holding || dragging) { renderLater = true; return; }
+  // while the old screen fades away nothing is drawn; the new one comes right after
+  if (leaving) return;
   applyTheme();
   const html = { main: viewMain, commands: viewCommands, climate: viewClimate, settings: viewSettings, scenario: viewScenario, rules: viewRules }[tab]();
   const screen = [tab, editing, scenario].join('|');
   const app = $('app');
-  if (screen !== lastScreen) {
-    // another screen: drawn anew and rises in softly
-    lastScreen = screen;
-    app.innerHTML = html;
-    app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter');
-  } else patch(app, html);
+  // the tab bar answers the finger at once, also while the old screen fades
   patch($('tabs'), [['main','car','Машина'], ['commands','grid','Команды'], ['settings','gear','Настройки']]
     .map(([id, icon, label]) => `<button class="tab${tab === id || (id === 'main' && tab === 'climate') || (id === 'settings' && (tab === 'scenario' || tab === 'rules')) ? ' on' : ''}" data-tab="${id}">${ic(icon, id === 'main' ? 28 : 24)}<span>${label}</span></button>`).join(''));
+  if (screen !== lastScreen && lastScreen !== null && !app.classList.contains('leave')) {
+    // another screen: the old one fades away first, then this one is drawn anew and rises in
+    leaving = true;
+    app.classList.remove('enter'); app.classList.add('leave');
+    setTimeout(() => { leaving = false; render(); }, LEAVE_MS);
+    return;
+  }
+  if (screen !== lastScreen) {
+    lastScreen = screen;
+    app.innerHTML = html;
+    app.classList.remove('leave', 'enter'); void app.offsetWidth; app.classList.add('enter');
+    if (toTop) { toTop = false; window.scrollTo(0, 0); }
+  } else { patch(app, html); if (toTop) { toTop = false; window.scrollTo(0, 0); } }
   app.classList.toggle('home', tab === 'main');
   if (tab === 'main') bindClimate();
   if (tab === 'commands' && editing) bindDrag();
   try { if (tab === 'climate' || tab === 'scenario' || tab === 'rules' || editing === 'main') TG.BackButton.show(); else TG.BackButton.hide(); } catch (e) {}
 }
-function go(next) { journalOpen = false; tab = next; editing = null; render(); window.scrollTo(0, 0); }
+function go(next) { journalOpen = false; tab = next; editing = null; toTop = true; render(); }
 function back() { if (!$('viewer').hidden) return closeViewer(); if (tab === 'scenario' || tab === 'rules') go('settings'); else if (tab === 'commands') go('commands'); else go('main'); }
 
 // short press: climate settings; held for 0.9 s (the bar fills left to right): on with the saved values, or off.

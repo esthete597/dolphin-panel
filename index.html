@@ -96,7 +96,7 @@ select,input[type=text]{font:inherit;font-size:16px;background:var(--tile);color
 .acbtn.on{background:var(--green);border-color:var(--green);color:var(--on)}
 .acbtn.busy{animation:pulse .8s infinite alternate}
 .viewer{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:30;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;padding:16px;color:#fff;text-align:center}
-.viewer img{max-width:100%;max-height:75vh;border-radius:12px}
+.viewer img{max-width:100%;max-height:75vh;border-radius:12px;touch-action:none;transform-origin:center;will-change:transform}
 .viewer .x{position:absolute;top:calc(12px + env(safe-area-inset-top));right:14px;width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;font-size:22px}
 .standalone main{padding-top:30px;min-height:100vh;min-height:100dvh}
 .standalone .hero img{width:52%;margin:4px auto 6px}.standalone .around{margin:6px 0}.standalone .hero .around img{width:auto;margin:0 auto}
@@ -429,9 +429,55 @@ function viewer(title, note, url) {
   $('viewerTitle').textContent = title; $('viewerNote').textContent = note;
   $('viewerImg').hidden = !url; if (url) $('viewerImg').src = url; else $('viewerImg').removeAttribute('src');
   $('viewer').hidden = false;
+  zoomReset();
+  // a finger on the photo must not pull the mini app down
+  try { TG.disableVerticalSwipes(); } catch (e) {}
   try { TG.BackButton.show(); } catch (e) {}
 }
+// The photo zooms: two fingers spread it (up to 5×), one finger moves it while zoomed, a double tap zooms in / back.
+const zoom = { s: 1, x: 0, y: 0, pts: new Map(), start: null, tap: 0 };
+function zoomApply() {
+  const img = $('viewerImg'), lx = (zoom.s - 1) * img.clientWidth / 2, ly = (zoom.s - 1) * img.clientHeight / 2;
+  zoom.x = Math.max(-lx, Math.min(lx, zoom.x)); zoom.y = Math.max(-ly, Math.min(ly, zoom.y));
+  img.style.transform = `translate(${zoom.x}px,${zoom.y}px) scale(${zoom.s})`;
+}
+function zoomReset() { zoom.s = 1; zoom.x = 0; zoom.y = 0; zoom.pts.clear(); zoom.start = null; zoomApply(); }
+function zoomStart() {
+  const p = [...zoom.pts.values()];
+  if (p.length >= 2) zoom.start = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1, s: zoom.s,
+    cx: (p[0].x + p[1].x) / 2, cy: (p[0].y + p[1].y) / 2, x: zoom.x, y: zoom.y };
+  else if (p.length === 1) zoom.start = { px: p[0].x, py: p[0].y, x: zoom.x, y: zoom.y };
+  else zoom.start = null;
+}
+(function zoomInit() {
+  const img = $('viewerImg');
+  img.addEventListener('pointerdown', e => {
+    img.setPointerCapture(e.pointerId); zoom.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (zoom.pts.size === 1) {
+      const now = Date.now();
+      if (now - zoom.tap < 300) { zoom.s = zoom.s > 1.05 ? 1 : 2.5; zoom.x = 0; zoom.y = 0; zoomApply(); zoom.tap = 0; }
+      else zoom.tap = now;
+    }
+    zoomStart();
+  });
+  img.addEventListener('pointermove', e => {
+    if (!zoom.pts.has(e.pointerId) || !zoom.start) return;
+    zoom.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const p = [...zoom.pts.values()], st = zoom.start;
+    if (p.length >= 2 && st.d) {
+      zoom.s = Math.max(1, Math.min(5, st.s * Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) / st.d));
+      zoom.x = st.x + (p[0].x + p[1].x) / 2 - st.cx; zoom.y = st.y + (p[0].y + p[1].y) / 2 - st.cy;
+    } else if (p.length === 1 && st.px !== undefined && zoom.s > 1) {
+      zoom.x = st.x + p[0].x - st.px; zoom.y = st.y + p[0].y - st.py;
+    }
+    zoomApply();
+  });
+  const up = e => { zoom.pts.delete(e.pointerId); if (zoom.s <= 1.02) { zoom.s = 1; zoom.x = 0; zoom.y = 0; zoomApply(); } zoomStart(); };
+  img.addEventListener('pointerup', up); img.addEventListener('pointercancel', up);
+})();
 function closeViewer() {
+  zoomReset();
+  try { TG.enableVerticalSwipes(); } catch (e) {}
   shot++;
   if (shotUrl) URL.revokeObjectURL(shotUrl);
   shotUrl = null; $('viewerImg').removeAttribute('src'); $('viewer').hidden = true;
@@ -473,7 +519,7 @@ async function snap(name, cmd, tag) {
   haptic(blob ? 'success' : 'error');
   // the picture of a closed window is not brought back
   if (mine === shot) viewer(blob ? `${name} · ${new Date().toLocaleTimeString('ru', { hour:'2-digit', minute:'2-digit' })}` : name,
-    blob ? '' : text, blob ? URL.createObjectURL(blob) : null);
+    blob ? 'Увеличить — двумя пальцами или двойным касанием' : text, blob ? URL.createObjectURL(blob) : null);
   render();
 }
 $('viewerClose').addEventListener('click', closeViewer);

@@ -48,7 +48,9 @@ input[type=range]{width:100%;accent-color:var(--green);margin:12px 0 2px}
 .buttons{display:flex;gap:8px;margin-bottom:10px}.buttons .pill{margin:0;font-size:14px;padding:11px 6px}
 .cmd{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12.5px;line-height:1.15;text-align:center;color:var(--t2);touch-action:manipulation}
 .dot{width:52px;height:52px;border-radius:18px;background:var(--tile);color:var(--green);display:flex;align-items:center;justify-content:center;font-size:28px}
-.cmd:active .dot,.dot.on{background:var(--green);color:var(--on)}
+.dot.on{background:var(--green);color:var(--on)}
+/* a touched tile lights only when the finger stays a moment: a finger scrolling past lights nothing (owner, 2026-12-05) */
+.cmd:active .dot{background:var(--green);color:var(--on);transition-delay:.09s}
 .cmd.flip .dot{animation:flip .55s ease}.cmd.flip>span:last-child{animation:fade .55s ease}
 @keyframes flip{0%{transform:rotateY(90deg) scale(.85)}60%{transform:rotateY(-12deg) scale(1.06)}100%{transform:none}}
 @keyframes fade{from{opacity:0}to{opacity:1}}
@@ -946,6 +948,28 @@ function setScenario(key, value) {
   scenarios = Object.assign({}, scenarios, { [scenario]: Object.assign({}, scenarios[scenario], { [key]: value }) });
   store.set('scenarios', scenarios); render();
 }
+// ---------- no presses while scrolling (owner, 2026-12-05: «при скроллинге кнопки никакие не нажимались», everywhere) ----------
+// A tap counts only when the finger stayed in place and nothing scrolled under it: a finger that moved more than a few
+// pixels, a page or a sheet that scrolled while it was down, or a touch that only stops a page still gliding is not a press.
+const TAP_SLOP_PX = 10, GLIDE_MS = 180;
+let touch = null, lastScroll = 0;
+document.addEventListener('scroll', () => { lastScroll = Date.now(); if (touch) touch.moved = true; }, { capture:true, passive:true });
+document.addEventListener('touchstart', e => {
+  const t = e.touches[0];
+  touch = { x: t.clientX, y: t.clientY, moved: e.touches.length > 1, gliding: Date.now() - lastScroll < GLIDE_MS };
+}, { capture:true, passive:true });
+document.addEventListener('touchmove', e => {
+  if (!touch) return;
+  const t = e.touches[0];
+  if (e.touches.length > 1 || Math.hypot(t.clientX - touch.x, t.clientY - touch.y) > TAP_SLOP_PX) touch.moved = true;
+}, { capture:true, passive:true });
+window.addEventListener('click', e => {
+  // a mouse or a keyboard has no touch: always a press
+  if (!touch) return;
+  const wasScroll = touch.moved || touch.gliding;
+  touch = null;
+  if (wasScroll) { e.stopPropagation(); e.preventDefault(); }
+}, true);
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tab],[data-act],[data-mark],[data-item],[data-run],[data-rule],[data-wind],[data-part],[data-key],[data-scenario],[data-level],[data-maps]');
   if (!t) return;
